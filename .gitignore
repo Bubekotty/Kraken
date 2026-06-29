@@ -1,0 +1,13 @@
+# PyInstaller és build mappák
+build/
+dist/
+*.spec
+*.exe
+
+# Python gyorsítótárak
+__pycache__/
+*.pyc
+
+# Környezeti változók / IDE beállítások
+.vscode/
+.idea/
