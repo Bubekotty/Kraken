@@ -371,7 +371,6 @@ async def champ_select_changed(connection, event):
             if action.get('completed') and action.get('championId', 0) != 0:
                 all_picks.append(action['championId'])
 
-    # Ban előtti intent hover (diagnosztikával)
     active_for_intent = get_active_pick_priorities(pos)
     intent_key = f"INTENT_{pos}"
     if active_for_intent and intent_key not in EXECUTED_LOCK_ACTIONS:
