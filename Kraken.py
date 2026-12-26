@@ -215,7 +215,7 @@ def save_config(role_entries, flash_key, stop_annoy=False):
             encoding="utf-8",
         )
     except OSError as e:
-        print(f"[WARNING] Beállítások mentése sikertelen: {e}")
+        print(f"[WARNING] Failed to save settings: {e}")
 
 
 def order_summoner_spells(spell_ids, flash_key="D"):
@@ -460,8 +460,8 @@ def _suppress_lol_focus(prev_hwnd, lol_hwnd, was_fg=None, minimize=None):
         if now - _last_annoy_fail_warn_ts > 10.0:
             _last_annoy_fail_warn_ts = now
             print(
-                "[WARNING] Stop Annoy nem tudta háttérbe tenni a LoL klienst "
-                "(ha a kliens rendszergazdaként fut, indítsd a Krakent is rendszergazdaként)."
+                "[WARNING] Stop Annoy could not send the LoL client to the background "
+                "(if the client is running as administrator, run Kraken as administrator too)."
             )
         return False
     return True
@@ -594,7 +594,7 @@ def _stop_annoy_loop():
             now = time.monotonic()
             if now - _last_annoy_err_warn_ts > 10.0:
                 _last_annoy_err_warn_ts = now
-                print(f"[WARNING] Stop Annoy hiba: {e}")
+                print(f"[WARNING] Stop Annoy error: {e}")
         _annoy_thread_stop.wait(0.04)
 
 
@@ -666,11 +666,10 @@ def update_preferred_positions(lobby_data):
         return
     local_member = lobby_data.get('localMember') or {}
     first_pos = (local_member.get('firstPositionPreference') or '').upper()
-    second_pos = (local_member.get('secondPositionPreference') or '').upper()
-    new_prefs = {p for p in (first_pos, second_pos) if p in ROLES}
+    new_prefs = {first_pos} if first_pos in ROLES else set()
     if new_prefs != PREFERRED_POSITIONS:
         PREFERRED_POSITIONS = new_prefs
-        print(f"[INFO] Kiválasztott role-ok frissítve: {sorted(PREFERRED_POSITIONS)}")
+        print(f"[INFO] Primary role updated: {sorted(PREFERRED_POSITIONS)}")
 
 
 async def fetch_lobby_preferences(connection):
@@ -680,7 +679,7 @@ async def fetch_lobby_preferences(connection):
             data = await res.json()
             update_preferred_positions(data)
     except Exception as e:
-        print(f"[WARNING] Lobby role-ok lekérése sikertelen: {e}")
+        print(f"[WARNING] Failed to fetch lobby roles: {e}")
 
 
 def set_champ_select_state(is_in_cs):
@@ -709,7 +708,7 @@ async def fetch_gameflow_phase(connection):
             phase = await res.json()
             set_champ_select_state(phase == 'ChampSelect')
     except Exception as e:
-        print(f"[WARNING] Gameflow fázis lekérése sikertelen: {e}")
+        print(f"[WARNING] Failed to fetch gameflow phase: {e}")
 
 
 DODGE_ENDPOINTS = (
@@ -766,7 +765,7 @@ async def _log_dodge_help(connection):
                     if url == "/help?format=Full":
                         return
         except Exception as e:
-            print(f"[DEBUG] {url} lekérdezés hiba: {e}")
+            print(f"[DEBUG] {url} request error: {e}")
 
 
 async def dodge_champ_select(connection):
@@ -781,9 +780,9 @@ async def dodge_champ_select(connection):
                 any_accepted = True
                 left, phase = await _wait_left_champ_select(connection, timeout=1.5)
                 if left:
-                    print(f"[SUCCESS] Dodge sikeres ({endpoint}, új fázis={phase}).")
+                    print(f"[SUCCESS] Dodge successful ({endpoint}, new phase={phase}).")
                     return
-                print(f"[WARNING] {endpoint} elfogadva (status={status}), de még ChampSelect fázisban vagyunk.")
+                print(f"[WARNING] {endpoint} accepted (status={status}), but still in ChampSelect phase.")
 
         await _log_dodge_help(connection)
         if any_accepted:
@@ -791,7 +790,7 @@ async def dodge_champ_select(connection):
         else:
             notify_dodge_error(f"Dodge sikertelen (HTTP {last_status}) — lásd konzol")
     except Exception as e:
-        print(f"[ERROR] Dodge hiba: {e}")
+        print(f"[ERROR] Dodge error: {e}")
         notify_dodge_error("Dodge hiba — lásd konzol")
 
 
@@ -900,9 +899,9 @@ async def lock_in_bravery(connection, action_id):
     _bravery_lol_was_minimized = False
     try:
         before = await get_action_by_id(connection, action_id)
-        print(f"[DEBUG] Bravery lock-in előtt (id={action_id}): {before}")
+        print(f"[DEBUG] Before Bravery lock-in (id={action_id}): {before}")
         if before is None:
-            print(f"[ERROR] Nem található az action (id={action_id}) a sessionben.")
+            print(f"[ERROR] Action (id={action_id}) not found in session.")
             return False
         if before.get('completed'):
             return True
@@ -929,11 +928,11 @@ async def lock_in_bravery(connection, action_id):
                 before = await get_action_by_id(connection, action_id) or before
 
         cid = before.get('championId', 0)
-        print(f"[DEBUG] Bravery kattintás utáni állapot: {before} (championId={cid})")
+        print(f"[DEBUG] State after Bravery click: {before} (championId={cid})")
 
         if prev_cid > 0 and cid == prev_cid:
             print(
-                f"[ERROR] A Bravery kattintás nem váltotta le a korábban kijelölt hőst ({prev_cid}); véglegesítés megszakítva."
+                f"[ERROR] Bravery click did not replace the previously hovered champion ({prev_cid}); lock-in aborted."
             )
             return False
 
@@ -948,20 +947,20 @@ async def lock_in_bravery(connection, action_id):
             await asyncio.sleep(0.4)
             after = await get_action_by_id(connection, action_id)
             if after and after.get('completed'):
-                print(f"[SUCCESS] Bravery véglegesítve (PATCH): champ={after.get('championId')}")
+                print(f"[SUCCESS] Bravery locked in (PATCH): champ={after.get('championId')}")
                 return True
 
-        print("[WARNING] Bravery POST /complete próba...")
+        print("[WARNING] Trying Bravery POST /complete...")
         res2 = await connection.request('post', f"/lol-champ-select/v1/session/actions/{action_id}/complete")
         err2 = '' if res2.status in (200, 204) else await res2.text()
         print(f"[DEBUG] Bravery POST /complete -> status={res2.status} {err2}".rstrip())
         await asyncio.sleep(0.4)
         after2 = await get_action_by_id(connection, action_id)
         if after2 and after2.get('completed'):
-            print(f"[SUCCESS] Bravery véglegesítve (POST /complete): champ={after2.get('championId')}")
+            print(f"[SUCCESS] Bravery locked in (POST /complete): champ={after2.get('championId')}")
             return True
 
-        print(f"[WARNING] Bravery API véglegesítés sikertelen ({after2}), UI fallback...")
+        print(f"[WARNING] Bravery API lock-in failed ({after2}), using UI fallback...")
         if BOT_RUNNING:
             loop = asyncio.get_running_loop()
             await loop.run_in_executor(None, click_lock_in_button)
@@ -970,7 +969,7 @@ async def lock_in_bravery(connection, action_id):
         try:
             _restore_after_bravery(_bravery_lol_hwnd)
         except Exception as e:
-            print(f"[WARNING] Stop Annoy visszaállítás hiba: {e}")
+            print(f"[WARNING] Stop Annoy restore error: {e}")
         _bravery_lol_hwnd = None
         _bravery_restore_hwnd = None
         _bravery_lol_was_minimized = False
@@ -979,14 +978,14 @@ async def lock_in_bravery(connection, action_id):
 
 async def lock_in_champion(connection, action_id, champion_id):
     before = await get_action_by_id(connection, action_id)
-    print(f"[DEBUG] Lock-in előtt (id={action_id}): {before}")
+    print(f"[DEBUG] Before lock-in (id={action_id}): {before}")
     if before is None:
-        print(f"[ERROR] Nem található az action (id={action_id}) a sessionben.")
+        print(f"[ERROR] Action (id={action_id}) not found in session.")
         return False
     if before.get('completed'):
         return True
     if not before.get('isInProgress'):
-        print(f"[WARNING] Az action (id={action_id}) nincs folyamatban (isInProgress=False).")
+        print(f"[WARNING] Action (id={action_id}) is not in progress (isInProgress=False).")
 
     if before.get('championId') != champion_id:
         hover_res = await connection.request(
@@ -1007,26 +1006,26 @@ async def lock_in_champion(connection, action_id, champion_id):
     await asyncio.sleep(0.4)
     after = await get_action_by_id(connection, action_id)
     if after and after.get('completed'):
-        print(f"[SUCCESS] Lock-in megerősítve (PATCH): champ={after.get('championId')}")
+        print(f"[SUCCESS] Lock-in confirmed (PATCH): champ={after.get('championId')}")
         return True
 
-    print(f"[WARNING] PATCH után sem completed: {after} | POST /complete próba...")
+    print(f"[WARNING] Still not completed after PATCH: {after} | trying POST /complete...")
     res2 = await connection.request('post', f"/lol-champ-select/v1/session/actions/{action_id}/complete")
     err2 = '' if res2.status in (200, 204) else await res2.text()
     print(f"[DEBUG] Lock-in POST /complete -> status={res2.status} {err2}".rstrip())
     await asyncio.sleep(0.4)
     after2 = await get_action_by_id(connection, action_id)
     if after2 and after2.get('completed'):
-        print(f"[SUCCESS] Lock-in megerősítve (POST /complete): champ={after2.get('championId')}")
+        print(f"[SUCCESS] Lock-in confirmed (POST /complete): champ={after2.get('championId')}")
         return True
 
-    print(f"[ERROR] Lock-in sikertelen, állapot: {after2}")
+    print(f"[ERROR] Lock-in failed, state: {after2}")
     return False
 
 
 async def apply_recommended_setup(connection, champion_id, position, apply_runes, apply_spells):
     try:
-        print(f"[INFO] Ajánlott oldal keresése a hősnek ({champion_id}), pozíció: {position}...")
+        print(f"[INFO] Fetching recommended page for champion ({champion_id}), position: {position}...")
 
         res = await connection.request(
             'get', f'/lol-perks/v1/recommended-pages/champion/{champion_id}/position/{position}/map/11'
@@ -1038,7 +1037,7 @@ async def apply_recommended_setup(connection, champion_id, position, apply_runes
 
         recommended_pages = await res.json()
         if not recommended_pages:
-            print("[INFO] Auto-Setup: Nem találtam beépített ajánlott oldalt ehhez a hőshöz.")
+            print("[INFO] Auto-Setup: No built-in recommended page found for this champion.")
             return
 
         first_page = recommended_pages[0]
@@ -1054,9 +1053,9 @@ async def apply_recommended_setup(connection, champion_id, position, apply_runes
                 if spell_res.status in (200, 204):
                     print(f"[SUCCESS] Auto-Spells (Flash={FLASH_KEY}): D={payload['spell1Id']}, F={payload['spell2Id']}")
                 else:
-                    print(f"[ERROR] Auto-Spells sikertelen ({spell_res.status})")
+                    print(f"[ERROR] Auto-Spells failed ({spell_res.status})")
             else:
-                print(f"[WARNING] Auto-Spells: Érvénytelen ajánlott spell lista: {spell_ids}")
+                print(f"[WARNING] Auto-Spells: Invalid recommended spell list: {spell_ids}")
 
         if not apply_runes:
             return
@@ -1068,7 +1067,7 @@ async def apply_recommended_setup(connection, champion_id, position, apply_runes
         if editable_pages:
             await connection.request('delete', f"/lol-perks/v1/pages/{editable_pages[0]['id']}")
         else:
-            print("[WARNING] Nincs szerkeszthető rúnaoldalad!")
+            print("[WARNING] No editable rune page available!")
             return
 
         raw_perks = first_page.get('perks') or first_page.get('selectedPerkIds') or []
@@ -1125,10 +1124,10 @@ async def apply_recommended_setup(connection, champion_id, position, apply_runes
 
         create_res = await connection.request('post', '/lol-perks/v1/pages', json=new_page)
         if create_res.status in (200, 201):
-            print("[SUCCESS] Auto-Rune: Új oldal létrehozva!")
+            print("[SUCCESS] Auto-Rune: New page created!")
 
     except Exception as e:
-        print(f"[ERROR] Auto-Setup végzetes hiba: {e}")
+        print(f"[ERROR] Auto-Setup fatal error: {e}")
 
 
 @connector.ready
@@ -1150,7 +1149,7 @@ async def disconnect(_):
     app_connection = None
     app_loop = None
     set_champ_select_state(False)
-    print("[INFO] League Client kapcsolat megszakadt.")
+    print("[INFO] Disconnected from League Client.")
 
 
 @connector.ws.register('/lol-lobby/v2/lobby', event_types=('CREATE', 'UPDATE'))
@@ -1165,7 +1164,7 @@ async def ready_check_changed(connection, event):
     ready_check_state = event.data
     if ready_check_state and ready_check_state.get('state') == 'InProgress':
         if ready_check_state.get('playerResponse') == 'None':
-            print("[MATCH] Meccs találva! Elfogadás...")
+            print("[MATCH] Match found! Accepting...")
             await connection.request('post', '/lol-matchmaking/v1/ready-check/accept')
 
 
@@ -1243,7 +1242,7 @@ async def champ_select_changed(connection, event):
                     stop_lock_task(from_gui=False)
                     if prev_target is not None and prev_target != 0 and action.get('championId') != prev_target:
                         BOT_RUNNING = False
-                        print("[INFO] Kézi véglegesítés észlelve, bot leállítva.")
+                        print("[INFO] Manual lock-in detected, bot stopped.")
                         if app_instance is not None:
                             app_instance.after(0, app_instance.stop_bot)
                         return
@@ -1276,7 +1275,7 @@ async def champ_select_changed(connection, event):
 
                         if action_id in EXECUTED_LOCK_ACTIONS:
                             if LAST_LOCK_ACTION_ID == action_id and LAST_LOCK_POSITION != pos:
-                                print(f"[INFO] Pozícióváltás ({LAST_LOCK_POSITION} -> {pos}), pick újraszámolása...")
+                                print(f"[INFO] Position changed ({LAST_LOCK_POSITION} -> {pos}), recalculating pick...")
                                 EXECUTED_LOCK_ACTIONS.discard(action_id)
                                 stop_lock_task(from_gui=False)
                             else:
@@ -1286,7 +1285,7 @@ async def champ_select_changed(connection, event):
                                         if not BRAVERY_LOCKING and cur_champ > 0 and cur_champ != LOCK_INITIAL_CHAMP:
                                             BOT_RUNNING = False
                                             stop_lock_task(from_gui=False)
-                                            print("[INFO] Kézi hősválasztás észlelve, Bravery lock-in és bot leállítva.")
+                                            print("[INFO] Manual champion selection detected, Bravery lock-in and bot stopped.")
                                             if app_instance is not None:
                                                 app_instance.after(0, app_instance.stop_bot)
                                     else:
@@ -1295,7 +1294,7 @@ async def champ_select_changed(connection, event):
                                         elif LOCK_TARGET_CONFIRMED and cur_champ != LOCK_TARGET_CHAMP:
                                             BOT_RUNNING = False
                                             stop_lock_task(from_gui=False)
-                                            print("[INFO] Kézi hősválasztás észlelve, lock-in és bot leállítva.")
+                                            print("[INFO] Manual champion selection detected, lock-in and bot stopped.")
                                             if app_instance is not None:
                                                 app_instance.after(0, app_instance.stop_bot)
                                 continue
@@ -1345,9 +1344,9 @@ async def champ_select_changed(connection, event):
                                 else:
                                     await lock_in_champion(conn, act_id, tgt)
                             except asyncio.CancelledError:
-                                print("[INFO] Lock-in megszakítva.")
+                                print("[INFO] Lock-in cancelled.")
                             except Exception as e:
-                                print(f"[ERROR] Lock-in hiba: {e}")
+                                print(f"[ERROR] Lock-in error: {e}")
 
                         LOCK_TASK = asyncio.create_task(run_lock(connection, wait_time, target, action_id))
                         return
@@ -1751,7 +1750,7 @@ class AutoQueueApp(ctk.CTk):
             self._apply_window_icon(icon_path)
             self.after(250, lambda p=icon_path: self._apply_window_icon(p))
         else:
-            print(f"[INFO] Nem található ikonfájl: {icon_path}")
+            print(f"[INFO] Icon file not found: {icon_path}")
 
         ctk.CTkLabel(
             self,
@@ -1915,7 +1914,7 @@ class AutoQueueApp(ctk.CTk):
         try:
             self.iconbitmap(icon_path)
         except Exception as e:
-            print(f"[WARNING] Ikon beállítása sikertelen: {e}")
+            print(f"[WARNING] Failed to set window icon: {e}")
 
     def toggle_spells_popover(self):
         if self._spells_popover_open:
@@ -1974,9 +1973,9 @@ class AutoQueueApp(ctk.CTk):
         _reset_annoy_state()
         save_config(self.role_entries, FLASH_KEY, STOP_ANNOY)
         if STOP_ANNOY:
-            print("[INFO] Stop Annoy bekapcsolva.")
+            print("[INFO] Stop Annoy enabled.")
         else:
-            print("[INFO] Stop Annoy kikapcsolva.")
+            print("[INFO] Stop Annoy disabled.")
 
     def toggle_autorunes(self):
         global AUTO_RUNES
@@ -2021,14 +2020,14 @@ class AutoQueueApp(ctk.CTk):
 
     def execute_dodge(self):
         if not IN_CHAMP_SELECT:
-            print("[INFO] Már nem vagy hősválasztásban, dodge megszakítva.")
+            print("[INFO] No longer in champ select, dodge cancelled.")
             self.set_dodge_enabled(False)
             return
         if app_connection and app_loop and app_loop.is_running():
             self.stop_bot()
             asyncio.run_coroutine_threadsafe(dodge_champ_select(app_connection), app_loop)
         else:
-            print("[ERROR] Nincs aktív kapcsolat a League Clienttel!")
+            print("[ERROR] No active connection to League Client!")
             self.show_dodge_error("Nincs aktív kapcsolat a League Clienttel!")
 
     def start_bot(self):
