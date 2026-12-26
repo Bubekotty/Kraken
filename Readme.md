@@ -24,7 +24,7 @@
 
 \*   \*\*Stop Annoy:\*\* Prevents the LoL client from forcing itself to the front in the background while still allowing manual switching.
 
-\*   \*\*Autofill:\*\* lets you set a backup champion for each role (**Top**, **Jungle**, **Mid**, **ADC**, **Support**). It is **ignored if your assigned role matches your lobby preference** (primary), and only kicks in when you get autofilled onto another position—using that role's fallback pick instead of your main `Pick Option 1–4` list. Saved automatically in `config.json`(C:\Users\\**user**\AppData\Roaming\Kraken.
+\*   \*\*Autofill:\*\* lets you set a backup champion for each role (**Top**, **Jungle**, **Mid**, **ADC**, **Support**). It is **ignored if your assigned role matches your lobby preference** (primary), and only kicks in when you get autofilled onto another position—using that role's fallback pick instead of your main `Pick Option 1–4` list. Saved automatically in `config.json`(C:\Users\\**"user"**\AppData\Roaming\Kraken.
 
 \*   \*\*Dodge champ select:\*\* You can dodge without closing the client.(Safe, you cant miss click on it dw.)
 
