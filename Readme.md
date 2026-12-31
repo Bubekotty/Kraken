@@ -40,7 +40,7 @@ If you want to modify the code or run it natively from your terminal:
 
 1. Clone this repository or download the source code:
    ```bash
-   git clone [https://github.com/Bubekotty/Kraken.git](https://github.com/Bubekotty/Kraken.git)
+   git clone [https://github.com/Bubekotty/Kraken.git]
    cd Kraken
 
 ### ☕ Support / Support the Project
